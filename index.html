@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Presensi Siswa Cepat</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Supabase JS CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+    <!-- Header Navigation -->
+    <header class="bg-indigo-600 text-white shadow-md sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i data-lucide="check-square" class="w-7 h-7 text-indigo-200"></i>
+                <h1 class="text-xl font-bold tracking-wide">PresensiKit</h1>
+                <span class="text-xs bg-indigo-500 px-2 py-0.5 rounded-full text-indigo-100 hidden sm:inline">Supabase Powered</span>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <button id="btnNavPresensi" onclick="switchTab('presensi')" class="px-3 py-1.5 rounded-lg bg-indigo-700 font-medium text-sm hover:bg-indigo-800 transition flex items-center gap-1.5">
+                    <i data-lucide="clipboard-check" class="w-4 h-4"></i> Presensi
+                </button>
+                <button id="btnNavRekap" onclick="switchTab('rekap')" class="px-3 py-1.5 rounded-lg text-indigo-100 font-medium text-sm hover:bg-indigo-700 transition flex items-center gap-1.5">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Rekap
+                </button>
+                <button id="btnNavSiswa" onclick="switchTab('siswa')" class="px-3 py-1.5 rounded-lg text-indigo-100 font-medium text-sm hover:bg-indigo-700 transition flex items-center gap-1.5">
+                    <i data-lucide="users" class="w-4 h-4"></i> Siswa
+                </button>
+                <button onclick="toggleConfigModal()" class="p-1.5 rounded-lg text-indigo-200 hover:text-white hover:bg-indigo-700 transition" title="Pengaturan Database">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="max-w-6xl mx-auto w-full px-4 py-6 flex-1">
+
+        <!-- Banner Peringatan Kredensial Supabase -->
+        <div id="supabaseWarning" class="hidden mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div class="flex items-center gap-3">
+                <i data-lucide="alert-triangle" class="w-6 h-6 text-amber-600 flex-shrink-0"></i>
+                <div>
+                    <h3 class="font-semibold text-amber-900">Koneksi Supabase Belum Dikonfigurasi</h3>
+                    <p class="text-xs text-amber-700">Masukkan Project URL & API Key Supabase Anda agar aplikasi dapat menyimpan data.</p>
+                </div>
+            </div>
+            <button onclick="toggleConfigModal()" class="px-4 py-2 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition">
+                Atur Sekarang
+            </button>
+        </div>
+
+        <!-- TAB 1: INPUT PRESENSI -->
+        <section id="tabPresensi" class="space-y-4">
+            <!-- Top Controls -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-3 justify-between items-center">
+                <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                    <div>
+                        <label class="block text-xs text-slate-500 font-medium mb-1">Tanggal</label>
+                        <input type="date" id="attendanceDate" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-500 font-medium mb-1">Kelas</label>
+                        <select id="classSelect" onchange="loadAttendanceData()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 outline-none min-w-[140px]">
+                            <option value="">-- Pilih Kelas --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <button onclick="markAllPresent()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+                        <i data-lucide="check-circle-2" class="w-4 h-4"></i> Tandai Semua Hadir
+                    </button>
+                </div>
+            </div>
+
+            <!-- Search & Status Summary -->
+            <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+                <div class="relative flex-1">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                    <input type="text" id="searchStudentInput" onkeyup="filterStudentsUI()" placeholder="Cari nama siswa..." class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                </div>
+                <div id="statusCounters" class="flex items-center gap-2 text-xs font-semibold text-slate-600 justify-around sm:justify-start bg-white p-2 rounded-lg border border-slate-200">
+                    <span class="text-emerald-700 bg-emerald-50 px-2 py-1 rounded">Hadir: <b id="countH">0</b></span>
+                    <span class="text-amber-700 bg-amber-50 px-2 py-1 rounded">Izin: <b id="countI">0</b></span>
+                    <span class="text-blue-700 bg-blue-50 px-2 py-1 rounded">Sakit: <b id="countS">0</b></span>
+                    <span class="text-rose-700 bg-rose-50 px-2 py-1 rounded">Alpa: <b id="countA">0</b></span>
+                </div>
+            </div>
+
+            <!-- Student List Container -->
+            <div id="studentListContainer" class="space-y-2">
+                <div class="text-center py-12 text-slate-400">
+                    <i data-lucide="users" class="w-12 h-12 mx-auto mb-2 opacity-40"></i>
+                    <p>Pilih kelas di atas untuk memulai presensi</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: REKAPITULASI -->
+        <section id="tabRekap" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-3 justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <select id="rekapClassSelect" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold outline-none">
+                        <option value="">-- Pilih Kelas --</option>
+                    </select>
+                    <button onclick="loadRekapData()" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700 transition">
+                        Tampilkan Rekap
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                <table class="w-full text-left text-sm border-collapse">
+                    <thead class="bg-slate-100 text-slate-600 text-xs uppercase font-semibold">
+                        <tr>
+                            <th class="p-3 border-b">No</th>
+                            <th class="p-3 border-b">Nama Siswa</th>
+                            <th class="p-3 border-b text-center text-emerald-600">Hadir</th>
+                            <th class="p-3 border-b text-center text-amber-600">Izin</th>
+                            <th class="p-3 border-b text-center text-blue-600">Sakit</th>
+                            <th class="p-3 border-b text-center text-rose-600">Alpa</th>
+                            <th class="p-3 border-b text-center">Kehadiran (%)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rekapTableBody">
+                        <tr>
+                            <td colspan="7" class="text-center py-8 text-slate-400">Pilih kelas dan klik Tampilkan Rekap</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB 3: KELOLA DATA SISWA -->
+        <section id="tabSiswa" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <h2 class="font-bold text-slate-800 mb-3 text-base">Tambah Siswa Baru</h2>
+                <form id="addStudentForm" onsubmit="addStudent(event)" class="flex flex-wrap gap-3">
+                    <input type="text" id="newStudentName" placeholder="Nama Lengkap Siswa" required class="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                    <input type="text" id="newStudentClass" placeholder="Kelas (misal: 10-A)" required class="w-40 border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm rounded-lg transition flex items-center gap-1.5">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i> Simpan
+                    </button>
+                </form>
+            </div>
+
+            <!-- Master Student Table -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                <div class="p-3 bg-slate-50 border-b flex justify-between items-center">
+                    <span class="font-semibold text-sm text-slate-700">Daftar Siswa Terdaftar</span>
+                    <button onclick="loadMasterStudents()" class="text-xs text-indigo-600 hover:underline flex items-center gap-1">
+                        <i data-lucide="refresh-cw" class="w-3 h-3"></i> Refresh
+                    </button>
+                </div>
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-100 text-slate-600 text-xs uppercase">
+                        <tr>
+                            <th class="p-3 border-b">Nama Siswa</th>
+                            <th class="p-3 border-b">Kelas</th>
+                            <th class="p-3 border-b text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="masterStudentTableBody">
+                        <tr>
+                            <td colspan="3" class="text-center py-8 text-slate-400">Memuat data siswa...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modal Configuration Supabase -->
+    <div id="configModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="font-bold text-slate-800 text-lg flex items-center gap-2">
+                    <i data-lucide="database" class="w-5 h-5 text-indigo-600"></i> Pengaturan Supabase
+                </h3>
+                <button onclick="toggleConfigModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-500">
+                Data kredensial disimpan aman di memori browser (*localStorage*) Anda.
+            </p>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Supabase Project URL</label>
+                    <input type="text" id="supabaseUrlInput" placeholder="https://xxx.supabase.co" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Supabase Anon Key</label>
+                    <textarea id="supabaseKeyInput" rows="3" placeholder="eyJhbGciOiJIUzI1NiIsIn..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                </div>
+            </div>
+
+            <div class="flex gap-2 justify-end border-t pt-3">
+                <button onclick="saveSupabaseConfig()" class="w-full py-2 bg-indigo-600 text-white rounded-lg font-semibold text-sm hover:bg-indigo-700 transition">
+                    Simpan & Hubungkan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-4 right-4 bg-slate-800 text-white text-xs px-4 py-2.5 rounded-xl shadow-lg transition-all transform translate-y-20 opacity-0 flex items-center gap-2 z-50">
+        <i data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
+        <span id="toastMessage">Pesan Notifikasi</span>
+    </div>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        // State Global Aplikasi
+        let supabaseClient = null;
+        let currentStudents = [];
+        let currentAttendanceMap = {}; // student_id -> status
+
+        // Inisialisasi Saat Aplikasi Dimuat
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            
+            // Set Tanggal Hari Ini secara Default
+            document.getElementById('attendanceDate').valueAsDate = new Date();
+            document.getElementById('attendanceDate').addEventListener('change', loadAttendanceData);
+
+            // Cek Kredensial Supabase
+            initSupabase();
+        });
+
+        function initSupabase() {
+            const url = localStorage.getItem('SUPABASE_URL');
+            const key = localStorage.getItem('SUPABASE_ANON_KEY');
+
+            if (url && key) {
+                try {
+                    supabaseClient = supabase.createClient(url, key);
+                    document.getElementById('supabaseWarning').classList.add('hidden');
+                    loadClasses();
+                    loadMasterStudents();
+                } catch (err) {
+                    showToast('Gagal terhubung ke Supabase: ' + err.message);
+                }
+            } else {
+                document.getElementById('supabaseWarning').classList.remove('hidden');
+            }
+        }
+
+        // Pengaturan Modal Supabase
+        function toggleConfigModal() {
+            const modal = document.getElementById('configModal');
+            modal.classList.toggle('hidden');
+            if (!modal.classList.contains('hidden')) {
+                document.getElementById('supabaseUrlInput').value = localStorage.getItem('SUPABASE_URL') || '';
+                document.getElementById('supabaseKeyInput').value = localStorage.getItem('SUPABASE_ANON_KEY') || '';
+            }
+        }
+
+        function saveSupabaseConfig() {
+            const url = document.getElementById('supabaseUrlInput').value.trim();
+            const key = document.getElementById('supabaseKeyInput').value.trim();
+
+            if (!url || !key) {
+                showToast('Mohon isi URL dan Anon Key!');
+                return;
+            }
+
+            localStorage.setItem('SUPABASE_URL', url);
+            localStorage.setItem('SUPABASE_ANON_KEY', key);
+            toggleConfigModal();
+            showToast('Kredensial disimpan! Memuat data...');
+            initSupabase();
+        }
+
+        // Navigasi Tab
+        function switchTab(tabName) {
+            ['Presensi', 'Rekap', 'Siswa'].forEach(tab => {
+                document.getElementById('tab' + tab).classList.add('hidden');
+                document.getElementById('btnNav' + tab).className = "px-3 py-1.5 rounded-lg text-indigo-100 font-medium text-sm hover:bg-indigo-700 transition flex items-center gap-1.5";
+            });
+
+            document.getElementById('tab' + tabName.charAt(0).toUpperCase() + tabName.slice(1)).classList.remove('hidden');
+            document.getElementById('btnNav' + tabName.charAt(0).toUpperCase() + tabName.slice(1)).className = "px-3 py-1.5 rounded-lg bg-indigo-700 font-medium text-sm hover:bg-indigo-800 transition flex items-center gap-1.5";
+
+            if (tabName === 'siswa') loadMasterStudents();
+            if (tabName === 'rekap') loadClassesForRekap();
+        }
+
+        // Memuat Daftar Kelas
+        async function loadClasses() {
+            if (!supabaseClient) return;
+            try {
+                const { data, error } = await supabaseClient.from('students').select('class_name');
+                if (error) throw error;
+
+                const classes = [...new Set(data.map(item => item.class_name))].sort();
+                const select = document.getElementById('classSelect');
+                select.innerHTML = '<option value="">-- Pilih Kelas --</option>';
+                classes.forEach(c => {
+                    select.innerHTML += `<option value="${c}">${c}</option>`;
+                });
+            } catch (err) {
+                console.error('Gagal memuat kelas:', err);
+            }
+        }
+
+        async function loadClassesForRekap() {
+            if (!supabaseClient) return;
+            const { data } = await supabaseClient.from('students').select('class_name');
+            if (data) {
+                const classes = [...new Set(data.map(item => item.class_name))].sort();
+                const select = document.getElementById('rekapClassSelect');
+                select.innerHTML = '<option value="">-- Pilih Kelas --</option>';
+                classes.forEach(c => select.innerHTML += `<option value="${c}">${c}</option>`);
+            }
+        }
+
+        // Load Data Presensi Utama
+        async function loadAttendanceData() {
+            const className = document.getElementById('classSelect').value;
+            const date = document.getElementById('attendanceDate').value;
+            const container = document.getElementById('studentListContainer');
+
+            if (!className || !date) {
+                container.innerHTML = `
+                    <div class="text-center py-12 text-slate-400">
+                        <i data-lucide="users" class="w-12 h-12 mx-auto mb-2 opacity-40"></i>
+                        <p>Pilih kelas di atas untuk memulai presensi</p>
+                    </div>`;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = '<div class="text-center py-12 text-slate-500">Memuat data siswa...</div>';
+
+            try {
+                // 1. Ambil Siswa
+                const { data: students, error: errS } = await supabaseClient
+                    .from('students')
+                    .select('*')
+                    .eq('class_name', className)
+                    .order('name');
+
+                if (errS) throw errS;
+                currentStudents = students;
+
+                // 2. Ambil Presensi Pada Tanggal Terpilih
+                const { data: attendance, error: errA } = await supabaseClient
+                    .from('attendance')
+                    .select('*')
+                    .eq('date', date);
+
+                if (errA) throw errA;
+
+                currentAttendanceMap = {};
+                attendance.forEach(a => {
+                    currentAttendanceMap[a.student_id] = a.status;
+                });
+
+                renderStudentList();
+            } catch (err) {
+                showToast('Gagal memuat presensi: ' + err.message);
+            }
+        }
+
+        // Render List Siswa + Tombol Opsi Cepat
+        function renderStudentList() {
+            const container = document.getElementById('studentListContainer');
+            if (currentStudents.length === 0) {
+                container.innerHTML = '<div class="text-center py-8 text-slate-400">Belum ada siswa di kelas ini. Tambahkan di tab "Siswa".</div>';
+                return;
+            }
+
+            let html = '';
+            currentStudents.forEach((student, index) => {
+                const currentStatus = currentAttendanceMap[student.id] || '';
+                
+                html += `
+                <div class="student-row bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 hover:border-indigo-200 transition" data-name="${student.name.toLowerCase()}">
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs font-bold text-slate-400 w-6 text-center">${index + 1}</span>
+                        <span class="font-semibold text-sm text-slate-800">${student.name}</span>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 w-full sm:w-auto justify-end">
+                        <button onclick="setAttendance('${student.id}', 'Hadir')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex-1 sm:flex-none ${currentStatus === 'Hadir' ? 'bg-emerald-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-800'}">
+                            Hadir
+                        </button>
+                        <button onclick="setAttendance('${student.id}', 'Izin')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex-1 sm:flex-none ${currentStatus === 'Izin' ? 'bg-amber-500 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-800'}">
+                            Izin
+                        </button>
+                        <button onclick="setAttendance('${student.id}', 'Sakit')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex-1 sm:flex-none ${currentStatus === 'Sakit' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-800'}">
+                            Sakit
+                        </button>
+                        <button onclick="setAttendance('${student.id}', 'Alpa')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex-1 sm:flex-none ${currentStatus === 'Alpa' ? 'bg-rose-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-800'}">
+                            Alpa
+                        </button>
+                    </div>
+                </div>`;
+            });
+
+            container.innerHTML = html;
+            updateCounters();
+        }
+
+        // Set Status Presensi (Optimistic UI Update)
+        async function setAttendance(studentId, status) {
+            const date = document.getElementById('attendanceDate').value;
+            
+            // 1. Update UI Seketika (Tanpa Tunggu Response Server)
+            currentAttendanceMap[studentId] = status;
+            renderStudentList();
+
+            // 2. Kirim ke Supabase di Background
+            try {
+                const { error } = await supabaseClient
+                    .from('attendance')
+                    .upsert({ 
+                        student_id: studentId, 
+                        date: date, 
+                        status: status 
+                    }, { onConflict: 'student_id,date' });
+
+                if (error) throw error;
+            } catch (err) {
+                showToast('Gagal menyimpan status: ' + err.message);
+            }
+        }
+
+        // Fitur Cepat: Tandai Semua Hadir
+        async function markAllPresent() {
+            if (currentStudents.length === 0) return;
+            const date = document.getElementById('attendanceDate').value;
+
+            // Update UI lokal
+            currentStudents.forEach(s => currentAttendanceMap[s.id] = 'Hadir');
+            renderStudentList();
+
+            // Batch Upsert ke Supabase
+            const payload = currentStudents.map(s => ({
+                student_id: s.id,
+                date: date,
+                status: 'Hadir'
+            }));
+
+            try {
+                const { error } = await supabaseClient
+                    .from('attendance')
+                    .upsert(payload, { onConflict: 'student_id,date' });
+
+                if (error) throw error;
+                showToast('Semua siswa ditandai Hadir!');
+            } catch (err) {
+                showToast('Gagal menyimpan batch: ' + err.message);
+            }
+        }
+
+        // Counter Ringkasan Status
+        function updateCounters() {
+            let h = 0, i = 0, s = 0, a = 0;
+            Object.values(currentAttendanceMap).forEach(st => {
+                if (st === 'Hadir') h++;
+                if (st === 'Izin') i++;
+                if (st === 'Sakit') s++;
+                if (st === 'Alpa') a++;
+            });
+
+            document.getElementById('countH').innerText = h;
+            document.getElementById('countI').innerText = i;
+            document.getElementById('countS').innerText = s;
+            document.getElementById('countA').innerText = a;
+        }
+
+        // Filter Cari Siswa
+        function filterStudentsUI() {
+            const q = document.getElementById('searchStudentInput').value.toLowerCase();
+            const rows = document.querySelectorAll('.student-row');
+            rows.forEach(row => {
+                const name = row.getAttribute('data-name');
+                if (name.includes(q)) {
+                    row.classList.remove('hidden');
+                } else {
+                    row.classList.add('hidden');
+                }
+            });
+        }
+
+        // TAB MASTER SISWA
+        async function loadMasterStudents() {
+            if (!supabaseClient) return;
+            const tbody = document.getElementById('masterStudentTableBody');
+            tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4">Memuat data...</td></tr>';
+
+            const { data, error } = await supabaseClient.from('students').select('*').order('class_name').order('name');
+            if (error) {
+                tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-rose-500">Gagal memuat data</td></tr>';
+                return;
+            }
+
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="text-center py-8 text-slate-400">Belum ada siswa terdaftar.</td></tr>';
+                return;
+            }
+
+            let html = '';
+            data.forEach(s => {
+                html += `
+                <tr class="border-b hover:bg-slate-50">
+                    <td class="p-3 font-medium">${s.name}</td>
+                    <td class="p-3 text-slate-600">${s.class_name}</td>
+                    <td class="p-3 text-right">
+                        <button onclick="deleteStudent('${s.id}')" class="text-rose-600 hover:text-rose-800 text-xs font-semibold">Hapus</button>
+                    </td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        }
+
+        async function addStudent(e) {
+            e.preventDefault();
+            const name = document.getElementById('newStudentName').value.trim();
+            const className = document.getElementById('newStudentClass').value.trim().toUpperCase();
+
+            if (!name || !className) return;
+
+            try {
+                const { error } = await supabaseClient.from('students').insert([{ name, class_name: className }]);
+                if (error) throw error;
+
+                document.getElementById('newStudentName').value = '';
+                showToast('Siswa berhasil ditambahkan!');
+                loadMasterStudents();
+                loadClasses();
+            } catch (err) {
+                showToast('Gagal menambah siswa: ' + err.message);
+            }
+        }
+
+        async function deleteStudent(id) {
+            if (!confirm('Yakin ingin menghapus siswa ini?')) return;
+            try {
+                const { error } = await supabaseClient.from('students').delete().eq('id', id);
+                if (error) throw error;
+                showToast('Siswa berhasil dihapus');
+                loadMasterStudents();
+                loadClasses();
+            } catch (err) {
+                showToast('Gagal menghapus: ' + err.message);
+            }
+        }
+
+        // TAB REKAPITULASI
+        async function loadRekapData() {
+            const className = document.getElementById('rekapClassSelect').value;
+            const tbody = document.getElementById('rekapTableBody');
+
+            if (!className) {
+                showToast('Pilih kelas terlebih dahulu!');
+                return;
+            }
+
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-slate-500">Menghitung rekapitulasi...</td></tr>';
+
+            try {
+                const { data: students } = await supabaseClient.from('students').select('id, name').eq('class_name', className).order('name');
+                const studentIds = students.map(s => s.id);
+
+                const { data: attendance } = await supabaseClient.from('attendance').select('*').in('student_id', studentIds);
+
+                let html = '';
+                students.forEach((s, idx) => {
+                    const records = attendance.filter(a => a.student_id === s.id);
+                    const h = records.filter(a => a.status === 'Hadir').length;
+                    const i = records.filter(a => a.status === 'Izin').length;
+                    const sc = records.filter(a => a.status === 'Sakit').length;
+                    const a = records.filter(a => a.status === 'Alpa').length;
+                    const total = records.length;
+                    const pct = total > 0 ? Math.round((h / total) * 100) : 0;
+
+                    html += `
+                    <tr class="border-b hover:bg-slate-50">
+                        <td class="p-3 text-slate-400 font-semibold">${idx + 1}</td>
+                        <td class="p-3 font-semibold text-slate-800">${s.name}</td>
+                        <td class="p-3 text-center text-emerald-600 font-bold">${h}</td>
+                        <td class="p-3 text-center text-amber-600 font-bold">${i}</td>
+                        <td class="p-3 text-center text-blue-600 font-bold">${sc}</td>
+                        <td class="p-3 text-center text-rose-600 font-bold">${a}</td>
+                        <td class="p-3 text-center font-bold">${pct}%</td>
+                    </tr>`;
+                });
+
+                tbody.innerHTML = html;
+            } catch (err) {
+                showToast('Gagal memuat rekap: ' + err.message);
+            }
+        }
+
+        // Helper Toast Notification
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').innerText = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
